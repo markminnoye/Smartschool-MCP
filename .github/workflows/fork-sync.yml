@@ -1,0 +1,87 @@
+# Fork only. Keeps this fork's main in step with MauroDruwel/Smartschool-MCP.
+#
+# Every Monday (after Mauro's own dependency update) it merges upstream main into
+# main, runs lint, type check and tests on the result, and pushes only if all pass.
+# When it cannot (conflict, changed workflows, failing checks) it pushes nothing and
+# opens or updates one issue labelled "upstream-sync"; the issue closes by itself after
+# the next successful sync.
+
+name: Fork sync
+
+on:
+  schedule:
+    - cron: "17 10 * * 1"
+  workflow_dispatch:
+  # TEMPORARY, remove before this file reaches main: a push to the test branch runs
+  # the whole job as a dry run (merge and check, never push).
+  push:
+    branches: [ci/fork-sync]
+
+concurrency:
+  group: fork-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  sync:
+    name: Merge upstream main
+    if: github.repository == 'markminnoye/Smartschool-MCP'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Sync
+        id: sync
+        env:
+          DRY_RUN: ${{ github.event_name == 'push' && '1' || '' }}
+          REPORT_FILE: ${{ runner.temp }}/fork-sync-report.md
+        run: |
+          set +e
+          bash .github/scripts/fork-sync.sh
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the issue
+        if: steps.sync.outputs.code != '0' && github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPORT_FILE: ${{ runner.temp }}/fork-sync-report.md
+          SYNC_CODE: ${{ steps.sync.outputs.code }}
+        run: |
+          gh label create upstream-sync --color FBCA04 \
+            --description "Synchronisatie met upstream heeft aandacht nodig" 2>/dev/null || true
+          message=$(cat "$REPORT_FILE" 2>/dev/null || true)
+          [ -n "$message" ] || message="De synchronisatie is mislukt (exitcode $SYNC_CODE) zonder verdere melding."
+          body="$message
+
+          Run: $RUN_URL"
+          existing=$(gh issue list --label upstream-sync --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --label upstream-sync \
+              --title "Synchronisatie met upstream heeft aandacht nodig" --body "$body"
+          fi
+
+      - name: Close the issue after a successful sync
+        if: steps.sync.outputs.code == '0' && github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for n in $(gh issue list --label upstream-sync --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "Synchronisatie is weer gelukt: $RUN_URL"
+          done
+
+      - name: Fail the job when the sync did not complete
+        if: steps.sync.outputs.code != '0'
+        run: exit 1
