@@ -12,10 +12,11 @@ on:
   schedule:
     - cron: "17 10 * * 1"
   workflow_dispatch:
-  # TEMPORARY, remove before this file reaches main: a push to the test branch runs
-  # the whole job as a dry run (merge and check, never push).
-  push:
-    branches: [ci/fork-sync]
+    inputs:
+      dry_run:
+        description: "Merge and check only, do not push or touch issues"
+        type: boolean
+        default: false
 
 concurrency:
   group: fork-sync
@@ -42,7 +43,7 @@ jobs:
       - name: Sync
         id: sync
         env:
-          DRY_RUN: ${{ github.event_name == 'push' && '1' || '' }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
           REPORT_FILE: ${{ runner.temp }}/fork-sync-report.md
         run: |
           set +e
@@ -50,7 +51,7 @@ jobs:
           echo "code=$?" >> "$GITHUB_OUTPUT"
 
       - name: Open or update the issue
-        if: steps.sync.outputs.code != '0' && github.event_name != 'push'
+        if: steps.sync.outputs.code != '0' && !inputs.dry_run
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -73,7 +74,7 @@ jobs:
           fi
 
       - name: Close the issue after a successful sync
-        if: steps.sync.outputs.code == '0' && github.event_name != 'push'
+        if: steps.sync.outputs.code == '0' && !inputs.dry_run
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
