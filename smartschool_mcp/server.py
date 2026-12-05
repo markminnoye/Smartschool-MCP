@@ -12,7 +12,7 @@ import re
 import threading
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, ClassVar, TypedDict
 from urllib.parse import urlparse
 
 from cachetools import TTLCache, cached
@@ -99,7 +99,8 @@ def _env_session() -> Smartschool:
     would otherwise reuse one session object for days.  See
     ``_ensure_live_session`` for why an expired cookie is not self-healing.
     """
-    # Checked and tidied first: a typo must not cost a login attempt.
+    # Settings are validated first (typo must not cost a login attempt),
+    # then the guarded session prevents a rejected password from being retried.
     return GuardedSession(env_credentials())
 
 
@@ -581,6 +582,72 @@ def get_future_tasks() -> dict[str, Any]:
         return {"error": f"Failed to retrieve future tasks: {e!s}"}
 
 
+class _MessageHeadersContinued(MessageHeaders):
+    """The next page of a mailbox listing.
+
+    Smartschool's ``message list`` command returns the first 50 messages only,
+    followed by a ``continue_messages`` action. The web UI sends that command
+    while the list is scrolled and gets the next 50 each time, until Smartschool
+    answers ``rebuildfinish`` and, after that, no messages at all. The library
+    only sends the first command; the pages have the same ``<messages>`` layout,
+    so its parsing is reused here. Their messages lack ``<sendDate>``, which
+    ``ShortMessage`` requires, so it is added as empty.
+    """
+
+    _action: ClassVar[str] = "continue_messages"
+
+    @property
+    def _params(self) -> dict[str, str]:
+        return {"boxID": "0", "boxType": self.box_type.value, "layout": "new"}
+
+    def _post_process_element(self, element: dict[str, Any]) -> None:
+        element.setdefault("sendDate", None)
+
+
+# Safety stop for _all_message_headers: 100 pages of 50 messages.
+_MAX_MESSAGE_PAGES = 100
+_MESSAGE_LIST_LOCK_ATTR = "_mcp_message_list_lock"
+
+
+def _all_message_headers(session: Smartschool, box_type: BoxType) -> list[Any]:
+    """Every message header in a mailbox, not just the first page of 50.
+
+    Smartschool keeps the position of the ``continue_messages`` pages in the
+    session, so listings on one session are serialised.
+    """
+    lock = session.__dict__.setdefault(_MESSAGE_LIST_LOCK_ATTR, threading.Lock())
+    with lock:
+        headers = list(MessageHeaders(session, box_type=box_type))
+        seen = {getattr(h, "id", None) for h in headers}
+        for _ in range(_MAX_MESSAGE_PAGES if headers else 0):
+            page = [
+                h
+                for h in _MessageHeadersContinued(session, box_type=box_type)
+                if getattr(h, "id", None) not in seen
+            ]
+            if not page:
+                break
+            headers.extend(page)
+            seen.update(getattr(h, "id", None) for h in page)
+    return headers
+
+
+def _message_is_unread(header: Any) -> bool | None:
+    """Whether Smartschool shows the message as unread.
+
+    The web UI marks a message as new when its ``status`` is 0 or lower; a read
+    message has status 1. The ``<unread>`` field next to it carries the same
+    value, so the library's ``unread`` attribute reads backwards (1 = read).
+    """
+    status = getattr(header, "status", None)
+    if status is None:
+        return None
+    try:
+        return int(status) <= 0
+    except (TypeError, ValueError):
+        return None
+
+
 @mcp.tool()
 def get_messages(
     limit: int = 15,
@@ -605,7 +672,10 @@ def get_messages(
             (default: False for performance)
 
     Returns:
-        Dictionary with messages list and pagination info.
+        Dictionary with messages list and pagination info. The whole mailbox is
+        read (Smartschool hands it out 50 messages at a time), so ``total``
+        counts every message. ``unread`` is true for a message Smartschool shows
+        as new.
 
     Examples:
         - get_messages() -> First 15 inbox messages (headers only)
@@ -621,8 +691,8 @@ def get_messages(
         except AttributeError:
             box_type_enum = BoxType.INBOX  # Default fallback
 
-        # Get message headers — headers already carry from_, subject, date, unread
-        all_headers = list(MessageHeaders(_session(), box_type=box_type_enum))
+        # Get message headers — headers already carry from_, subject, date, status
+        all_headers = _all_message_headers(_session(), box_type_enum)
 
         # Apply sender filter directly from headers (no full message fetch needed)
         if sender_filter:
@@ -669,7 +739,7 @@ def get_messages(
                 "from": getattr(header, "from_", "Unknown Sender"),
                 "subject": getattr(header, "subject", "No Subject"),
                 "date": _safe_format_date(getattr(header, "date", None)),
-                "unread": getattr(header, "unread", None),
+                "unread": _message_is_unread(header),
                 "priority": getattr(header, "priority", None),
                 "has_attachments": attachment_count > 0,
                 "attachment_count": attachment_count,

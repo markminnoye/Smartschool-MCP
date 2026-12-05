@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-from smartschool import Attachment
+from smartschool import Attachment, BoxType
 
 import smartschool_mcp.server as srv
 
@@ -243,12 +243,139 @@ def test_get_messages_includes_attachment_fields() -> None:
     # Ensure getattr fallback for 'attachment' doesn't interfere
     del mock_header.attachment
 
-    with patch("smartschool_mcp.server.MessageHeaders", return_value=[mock_header]):
+    with (
+        patch("smartschool_mcp.server.MessageHeaders", return_value=[mock_header]),
+        patch("smartschool_mcp.server._MessageHeadersContinued", return_value=[]),
+    ):
         result = srv.get_messages(include_body=False)
 
     msg = result["messages"][0]
     assert msg["has_attachments"] is True
     assert msg["attachment_count"] == 2
+
+
+def _header(msg_id: int, status: int = 1) -> MagicMock:
+    header = MagicMock()
+    header.id = msg_id
+    header.from_ = "teacher"
+    header.subject = f"Message {msg_id}"
+    header.date = None
+    header.status = status
+    header.unread = status  # Smartschool's <unread> carries the same value
+    header.attachment = 0
+    header.attachments = 0
+    return header
+
+
+def test_get_messages_unread_follows_status() -> None:
+    # status 0 = new, 1 = read; the library's `unread` attribute says the opposite
+    headers = [_header(1, status=0), _header(2, status=1)]
+    with (
+        patch("smartschool_mcp.server.MessageHeaders", return_value=headers),
+        patch("smartschool_mcp.server._MessageHeadersContinued", return_value=[]),
+    ):
+        result = srv.get_messages()
+
+    assert [m["unread"] for m in result["messages"]] == [True, False]
+
+
+def test_message_is_unread_without_usable_status() -> None:
+    assert srv._message_is_unread(object()) is None
+    assert srv._message_is_unread(MagicMock(status="?")) is None
+
+
+def test_get_messages_reads_every_page() -> None:
+    first_page = [_header(1), _header(2)]
+    with (
+        patch("smartschool_mcp.server.MessageHeaders", return_value=first_page),
+        patch(
+            "smartschool_mcp.server._MessageHeadersContinued",
+            side_effect=[[_header(3)], []],
+        ) as mock_continued,
+    ):
+        result = srv.get_messages(limit=2, offset=1)
+
+    assert [m["id"] for m in result["messages"]] == [2, 3]
+    assert result["pagination"]["total"] == 3
+    assert result["pagination"]["has_more"] is False
+    assert mock_continued.call_count == 2
+
+
+def test_all_message_headers_stops_when_a_page_repeats() -> None:
+    session = MagicMock()
+    with (
+        patch("smartschool_mcp.server.MessageHeaders", return_value=[_header(1)]),
+        patch(
+            "smartschool_mcp.server._MessageHeadersContinued",
+            return_value=[_header(1)],
+        ) as mock_continued,
+    ):
+        headers = srv._all_message_headers(session, BoxType.INBOX)
+
+    assert [h.id for h in headers] == [1]
+    mock_continued.assert_called_once_with(session, box_type=BoxType.INBOX)
+
+
+def test_all_message_headers_skips_paging_for_an_empty_box() -> None:
+    with (
+        patch("smartschool_mcp.server.MessageHeaders", return_value=[]),
+        patch("smartschool_mcp.server._MessageHeadersContinued") as mock_continued,
+    ):
+        assert srv._all_message_headers(MagicMock(), BoxType.TRASH) == []
+
+    mock_continued.assert_not_called()
+
+
+def test_all_message_headers_has_a_page_limit() -> None:
+    pages = ([_header(n)] for n in range(2, 1000))
+    with (
+        patch("smartschool_mcp.server.MessageHeaders", return_value=[_header(1)]),
+        patch(
+            "smartschool_mcp.server._MessageHeadersContinued",
+            side_effect=lambda *a, **k: next(pages),
+        ),
+    ):
+        headers = srv._all_message_headers(MagicMock(), BoxType.INBOX)
+
+    assert len(headers) == 1 + srv._MAX_MESSAGE_PAGES
+
+
+# A continue_messages answer as Smartschool sends it (anonymised): its messages
+# have no <sendDate>, unlike those of the first "message list" page.
+_CONTINUE_PAGE = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<server><response><status>ok</status><actions>
+<action><subsystem>message list</subsystem><command>rebuildcontinue</command>
+<data><messages><message><id>101</id><from><![CDATA[Juf]]></from>
+<fromImage><![CDATA[https://example.invalid/pic.png]]></fromImage>
+<subject><![CDATA[Uitstap]]></subject><date>2026-10-01 08:30</date>
+<status>0</status><attachment>0</attachment><unread>0</unread><label>0</label>
+<deleted>0</deleted><allowreply>1</allowreply><allowreplyenabled>1</allowreplyenabled>
+<hasreply>0</hasreply><hasForward>0</hasForward><realBox>inbox</realBox>
+</message></messages></data></action>
+<action><subsystem>message list</subsystem><command>rebuildfinish</command>
+<data></data></action>
+</actions></response></server>"""
+
+
+def test_continued_headers_parse_a_page_without_send_date() -> None:
+    session = MagicMock()
+    session.post.return_value.text = _CONTINUE_PAGE
+
+    headers = list(srv._MessageHeadersContinued(session, box_type=BoxType.INBOX))
+
+    assert [h.id for h in headers] == [101]
+    assert headers[0].send_date is None
+    assert srv._message_is_unread(headers[0]) is True
+
+
+def test_continued_headers_sends_continue_messages() -> None:
+    command = srv._MessageHeadersContinued(
+        MagicMock(), box_type=BoxType.TRASH
+    )._construct_command()
+
+    assert "<action>continue_messages</action>" in command
+    assert '<param name="boxType"><![CDATA[trash]]></param>' in command
+    assert '<param name="layout"><![CDATA[new]]></param>' in command
 
 
 def test_get_attachments_happy_path() -> None:
