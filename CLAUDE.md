@@ -69,6 +69,10 @@ Tests never hit the network. The `autouse` `mock_session` fixture in `conftest.p
 - `test_middleware.py` — async tests for `_BearerAuthMiddleware` (valid/invalid tokens, OPTIONS bypass, non-HTTP scopes).
 - `test_tools.py` — error-handling tests (every tool must catch exceptions) and happy-path tests using `MagicMock` return values.
 
+### Distribution builds
+
+`scripts/build_mcpb.py` builds the Claude Desktop extension from `manifest.json`. `scripts/build_plugin.py` builds the cross-agent plugin zip: Agent Plugins `plugin.json` + `mcp.json`, `.claude-plugin/` and `.codex-plugin/` overlays, and the skill from `plugin/skills/smartschool/SKILL.md`, whose `references/` (tool list, briefings) are generated from `manifest.json`, the server's tool schemas and `prompts.py`. `tests/test_plugin_bundle.py` keeps the skill naming every tool. Credentials never go into either bundle; outside Claude Desktop/Code the server reads `~/.config/smartschool-mcp/credentials.env` (`settings.credentials_file()`).
+
 ### `main.py`
 
 Top-level `main.py` is a backward-compatibility shim; all real logic is in the `smartschool_mcp` package.

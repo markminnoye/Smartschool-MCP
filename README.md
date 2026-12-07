@@ -28,6 +28,7 @@ De server leest alleen; er wordt niets verstuurd of gewijzigd in Smartschool. Je
 |---|---|---|
 | **Claude Desktop extension** (easiest) | Claude Desktop on macOS or Windows | Download `smartschool-mcp-<version>.mcpb` from the latest [release](https://github.com/MauroDruwel/Smartschool-MCP/releases), open it and fill in school, username, password and birth date. No terminal needed. |
 | **PyPI package** | Any MCP client over stdio: Claude Desktop, Claude Code, Cursor, … | `uvx smartschool-mcp` with the four `SMARTSCHOOL_*` settings, see [Quick start](#quick-start--claude-desktop). |
+| **Agent plugin** (preview) | Claude Code, Codex, Cursor and other Agent Plugins / Agent Skills clients | Download `smartschool-plugin-<version>.zip` from a release (or run `uv run python scripts/build_plugin.py`), unzip it and install the `smartschool` folder as a plugin. It holds a `smartschool` skill and starts the server with `uvx`. Credentials go in `~/.config/smartschool-mcp/credentials.env`, see the plugin's README. |
 | **Remote server** | claude.ai and other clients that connect over HTTP | Host it yourself with `--transport streamable-http`, see [Remote / claude.ai](#remote--claudeai). |
 
 ## Tools
@@ -175,6 +176,7 @@ After setting up the tunnel/proxy, your server will be reachable at `https://you
 | `SMARTSCHOOL_PASSWORD` | — | — | Your Smartschool password (single-user mode only) |
 | `SMARTSCHOOL_MAIN_URL` | — | — | School hostname, e.g. `school.smartschool.be` (single-user mode only) |
 | `SMARTSCHOOL_MFA` | — | — | Date of birth `YYYY-MM-DD` if required (single-user mode only) |
+| `SMARTSCHOOL_CREDENTIALS_FILE` | — | `~/.config/smartschool-mcp/credentials.env` | `KEY=VALUE` file for the four `SMARTSCHOOL_*` settings above, read for any of them that is not in the environment |
 
 ## Contributing
 

@@ -23,3 +23,17 @@ def mock_session() -> MagicMock:
     mock = MagicMock()
     with patch("smartschool_mcp.server._session", return_value=mock):
         yield mock
+
+
+@pytest.fixture(autouse=True)
+def no_credentials_file(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Point the credentials file at a path that does not exist.
+
+    A developer's own ``~/.config/smartschool-mcp/credentials.env`` must never
+    leak into a test. Tests of the file set ``SMARTSCHOOL_CREDENTIALS_FILE``
+    themselves.
+    """
+    missing = tmp_path_factory.mktemp("no-credentials") / "credentials.env"
+    monkeypatch.setenv("SMARTSCHOOL_CREDENTIALS_FILE", str(missing))

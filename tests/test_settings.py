@@ -6,6 +6,8 @@ attempt; Smartschool locks an account after a few failed ones.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from smartschool_mcp import settings
@@ -105,3 +107,101 @@ def test_missing_env_settings_are_named(monkeypatch: pytest.MonkeyPatch) -> None
     assert "SMARTSCHOOL_PASSWORD" in message
     assert "SMARTSCHOOL_MFA" in message
     assert "SMARTSCHOOL_USERNAME" not in message
+
+
+# -- credentials file ----------------------------------------------------------
+
+
+def _clear_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in settings.CREDENTIAL_NAMES:
+        monkeypatch.delenv(name, raising=False)
+
+
+def _write(path: Path, text: str) -> Path:
+    path.write_text(text, encoding="utf-8")
+    path.chmod(0o600)
+    return path
+
+
+def test_credentials_come_from_the_file_when_the_env_has_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _clear_env(monkeypatch)
+    path = _write(
+        tmp_path / "credentials.env",
+        "# Smartschool\n"
+        "SMARTSCHOOL_USERNAME=john.doe\n"
+        "export SMARTSCHOOL_PASSWORD='p=ss word'\n"
+        'SMARTSCHOOL_MAIN_URL="myschool"\n'
+        "\n"
+        "SMARTSCHOOL_MFA=04-03-2012\n"
+        "OTHER=ignored\n",
+    )
+    monkeypatch.setenv("SMARTSCHOOL_CREDENTIALS_FILE", str(path))
+
+    creds = settings.env_credentials()
+
+    assert creds.username == "john.doe"
+    assert creds.password == "p=ss word"
+    assert creds.main_url == "myschool.smartschool.be"
+    assert creds.mfa == "2012-03-04"
+
+
+def test_the_environment_wins_over_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _clear_env(monkeypatch)
+    path = _write(
+        tmp_path / "credentials.env",
+        "SMARTSCHOOL_USERNAME=from.file\n"
+        "SMARTSCHOOL_PASSWORD=file-secret\n"
+        "SMARTSCHOOL_MAIN_URL=fileschool\n"
+        "SMARTSCHOOL_MFA=2012-03-04\n",
+    )
+    monkeypatch.setenv("SMARTSCHOOL_CREDENTIALS_FILE", str(path))
+    monkeypatch.setenv("SMARTSCHOOL_USERNAME", "from.env")
+
+    creds = settings.env_credentials()
+
+    assert creds.username == "from.env"
+    assert creds.password == "file-secret"
+
+
+def test_missing_settings_name_the_credentials_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _clear_env(monkeypatch)
+    path = tmp_path / "nowhere.env"
+    monkeypatch.setenv("SMARTSCHOOL_CREDENTIALS_FILE", str(path))
+
+    with pytest.raises(SettingsError, match=r"nowhere\.env") as excinfo:
+        settings.env_credentials()
+    assert "SMARTSCHOOL_PASSWORD" in str(excinfo.value)
+
+
+def test_a_readable_credentials_file_is_warned_about(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = _write(tmp_path / "credentials.env", "SMARTSCHOOL_PASSWORD=s3cret\n")
+    path.chmod(0o644)
+
+    assert settings.read_credentials_file(path) == {"SMARTSCHOOL_PASSWORD": "s3cret"}
+    assert "chmod 600" in caplog.text
+    assert "s3cret" not in caplog.text
+
+
+def test_an_unexpanded_placeholder_counts_as_unset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _clear_env(monkeypatch)
+    path = _write(
+        tmp_path / "credentials.env",
+        "SMARTSCHOOL_USERNAME=john.doe\n"
+        "SMARTSCHOOL_PASSWORD=s3cret\n"
+        "SMARTSCHOOL_MAIN_URL=myschool\n"
+        "SMARTSCHOOL_MFA=2012-03-04\n",
+    )
+    monkeypatch.setenv("SMARTSCHOOL_CREDENTIALS_FILE", str(path))
+    monkeypatch.setenv("SMARTSCHOOL_MAIN_URL", "${user_config.school}")
+
+    assert settings.env_credentials().main_url == "myschool.smartschool.be"
