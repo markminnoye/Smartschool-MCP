@@ -1,6 +1,6 @@
-name: Claude Desktop extension
+name: Claude Desktop extension and agent plugin
 
-# Builds the .mcpb next to the PyPI release. On a published release the file
+# Builds the .mcpb and the cross-agent plugin zip next to the PyPI release. On a published release the file
 # is attached to it; on a pull request that touches the bundle it is only
 # built, validated and kept as a workflow artifact.
 
@@ -12,6 +12,9 @@ on:
     paths:
       - manifest.json
       - scripts/build_mcpb.py
+      - scripts/build_plugin.py
+      - plugin/**
+      - smartschool_mcp/prompts.py
       - .github/workflows/mcpb.yml
 
 concurrency:
@@ -60,6 +63,21 @@ jobs:
           path: dist/*.mcpb
           if-no-files-found: error
 
+      - uses: astral-sh/setup-uv@v7
+
+      # Reads the tool list from the server, so it runs in the locked env.
+      - name: Build the agent plugin
+        run: |
+          uv run --frozen python scripts/build_plugin.py \
+            --version "${{ steps.version.outputs.version }}" \
+            --output "dist/smartschool-plugin-${{ steps.version.outputs.version }}.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: smartschool-plugin
+          path: dist/*.zip
+          if-no-files-found: error
+
       - name: Attach to the GitHub Release
         if: github.event_name == 'release'
         env:
@@ -67,4 +85,5 @@ jobs:
         run: |
           gh release upload "${{ steps.version.outputs.tag }}" \
             "dist/smartschool-mcp-${{ steps.version.outputs.version }}.mcpb" \
+            "dist/smartschool-plugin-${{ steps.version.outputs.version }}.zip" \
             --clobber

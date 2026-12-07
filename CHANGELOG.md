@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Agent plugin (proof of concept): `scripts/build_plugin.py` builds `smartschool-plugin-<version>.zip` next to the `.mcpb`, with one Agent Skills skill (`plugin/skills/smartschool`, plus a tool reference and the two briefings generated from the server) and the MCP server started with `uvx`. It carries the open Agent Plugins manifests (`plugin.json`, `mcp.json`) and overlays for Claude Code (`.claude-plugin/`, asks for the four settings) and Codex (`.codex-plugin/`). The `mcpb.yml` workflow builds it and attaches it to a release
+- Credentials file: when a `SMARTSCHOOL_*` setting is not in the environment, the server reads it from `~/.config/smartschool-mcp/credentials.env` (or `SMARTSCHOOL_CREDENTIALS_FILE`). Agent plugins may not carry secrets, and some agents do not pass the environment to the server; the file covers both. It warns when others can read the file
 - `docs/portal-api/`: an inventory of the Smartschool website's own calls (method, path, query and body keys; no values) with the `smartschool` class and MCP tool that cover each, a gap list for the library, and a playbook for extending it from a browser capture. `docs/portal-api/raw/` is gitignored
 - The server reports its version (`smartschool_mcp.__version__`) in the MCP server info, so a client such as Claude Desktop can tell which build is running
 - Claude Desktop extension: every published release gets a `smartschool-mcp-<version>.mcpb` asset, built by the new `mcpb.yml` workflow next to the PyPI release. `scripts/build_mcpb.py` bundles the package with the repo's own `pyproject.toml` and `uv.lock`; `manifest.json` lists the tools, and a test keeps that list in step with the server

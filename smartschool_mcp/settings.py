@@ -8,14 +8,32 @@ the verification answer.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
+import stat
 from datetime import date
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from smartschool import AppCredentials
 
 SCHOOL_SUFFIX = ".smartschool.be"
+
+CREDENTIAL_NAMES = (
+    "SMARTSCHOOL_USERNAME",
+    "SMARTSCHOOL_PASSWORD",
+    "SMARTSCHOOL_MAIN_URL",
+    "SMARTSCHOOL_MFA",
+)
+
+# Agent plugins (Codex, Cursor, ...) may not pass secrets through the MCP
+# config, and some clients do not forward the user's environment to a stdio
+# server. Those installs keep the four settings in this file instead.
+CREDENTIALS_FILE_ENV = "SMARTSCHOOL_CREDENTIALS_FILE"
+DEFAULT_CREDENTIALS_FILE = Path("~/.config/smartschool-mcp/credentials.env")
+
+_logger = logging.getLogger(__name__)
 
 _LABEL_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _ISO_DATE_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
@@ -83,18 +101,84 @@ def verification_answer(raw: str) -> str:
     )
 
 
+def credentials_file() -> Path:
+    """Where the credentials file is looked for (it need not exist)."""
+    raw = os.environ.get(CREDENTIALS_FILE_ENV, "").strip()
+    return Path(raw).expanduser() if raw else DEFAULT_CREDENTIALS_FILE.expanduser()
+
+
+def _strip_quotes(value: str) -> str:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+        return value[1:-1]
+    return value
+
+
+def read_credentials_file(path: Path) -> dict[str, str]:
+    """``KEY=VALUE`` lines of *path* for the four ``SMARTSCHOOL_*`` settings.
+
+    Blank lines, ``#`` comments and an ``export`` prefix are allowed; other
+    keys are ignored. A missing file gives an empty mapping.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise SettingsError(f"Cannot read {path}: {exc.strerror}") from None
+    try:
+        mode = path.stat().st_mode
+    except OSError:
+        mode = 0
+    if mode & (stat.S_IRGRP | stat.S_IROTH):
+        _logger.warning(
+            "%s holds your Smartschool password and others can read it; "
+            "run: chmod 600 %s",
+            path,
+            path,
+        )
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.removeprefix("export ").strip()
+        if key in CREDENTIAL_NAMES:
+            values[key] = _strip_quotes(value.strip())
+    return values
+
+
+def _is_set(value: str) -> bool:
+    """False for an empty value and for a placeholder a client left as is.
+
+    Claude Code puts ``${user_config.school}`` in the environment literally
+    when the user left that option empty and keeps the settings in the file.
+    """
+    text = value.strip()
+    return bool(text) and not (text.startswith("${") and text.endswith("}"))
+
+
 def env_credentials() -> AppCredentials:
-    """Credentials from the ``SMARTSCHOOL_*`` variables, checked and tidied."""
-    names = (
-        "SMARTSCHOOL_USERNAME",
-        "SMARTSCHOOL_PASSWORD",
-        "SMARTSCHOOL_MAIN_URL",
-        "SMARTSCHOOL_MFA",
-    )
-    values = {name: os.environ.get(name, "") for name in names}
-    missing = [name for name, value in values.items() if not value.strip()]
+    """Credentials from the ``SMARTSCHOOL_*`` settings, checked and tidied.
+
+    Each setting comes from the environment, or else from the credentials
+    file (``SMARTSCHOOL_CREDENTIALS_FILE``, by default
+    ``~/.config/smartschool-mcp/credentials.env``).
+    """
+    from_env = {name: os.environ.get(name, "") for name in CREDENTIAL_NAMES}
+    from_file: dict[str, str] = {}
+    if not all(_is_set(value) for value in from_env.values()):
+        from_file = read_credentials_file(credentials_file())
+    values = {
+        name: from_env[name] if _is_set(from_env[name]) else from_file.get(name, "")
+        for name in CREDENTIAL_NAMES
+    }
+    missing = [name for name, value in values.items() if not _is_set(value)]
     if missing:
-        raise SettingsError(f"Missing Smartschool settings: {', '.join(missing)}")
+        raise SettingsError(
+            f"Missing Smartschool settings: {', '.join(missing)} "
+            f"(set them in the environment or in {credentials_file()})"
+        )
     return AppCredentials(
         username=values["SMARTSCHOOL_USERNAME"].strip(),
         password=values["SMARTSCHOOL_PASSWORD"],
