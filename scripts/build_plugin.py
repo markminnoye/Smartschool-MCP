@@ -69,8 +69,42 @@ def _manifest() -> dict[str, Any]:
     return data
 
 
-def server_command(package: str) -> tuple[str, list[str]]:
-    """``uvx`` and its arguments; *package* is a uv requirement or git URL."""
+LOCAL_PREFIX = "local:"
+# The server's own source travels inside the plugin, in ``server/``: no PyPI,
+# git remote or checkout needed on the machine that installs it.
+BUNDLED = "bundled"
+BUNDLED_DIR = "server"
+BUNDLED_FILES = ("pyproject.toml", "uv.lock", "README.md", "LICENSE")
+MARKETPLACE_NAME = "smartschool-local"
+
+
+def local_package(checkout: Path) -> str:
+    """The *package* value that runs the server from a source checkout."""
+    return f"{LOCAL_PREFIX}{checkout.expanduser().resolve()}"
+
+
+def server_command(package: str, root: str = ".") -> tuple[str, list[str]]:
+    """The command that starts the server.
+
+    *package* is a uv requirement or git URL for ``uvx``, or ``local:<path>``
+    for a source checkout: ``uv run --directory <path>`` then starts the code
+    as it is on disk, so a change shows after a restart without a rebuild.
+    """
+    if package == BUNDLED:
+        # *root* is the plugin folder: Codex starts the server there, Claude
+        # Code passes ${CLAUDE_PLUGIN_ROOT}.
+        directory = f"{root}/{BUNDLED_DIR}"
+        return "uv", [
+            "run",
+            "--quiet",
+            "--frozen",
+            "--directory",
+            directory,
+            "smartschool-mcp",
+        ]
+    if package.startswith(LOCAL_PREFIX):
+        checkout = package.removeprefix(LOCAL_PREFIX)
+        return "uv", ["run", "--quiet", "--directory", checkout, "smartschool-mcp"]
     return "uvx", ["--from", package, "smartschool-mcp"]
 
 
@@ -125,7 +159,7 @@ def claude_manifest(
             for field in ("type", "title", "description", "sensitive")
             if field in option
         }
-    command, args = server_command(package)
+    command, args = server_command(package, "${CLAUDE_PLUGIN_ROOT}")
     env = {"MCP_TRANSPORT": "stdio"}
     env.update(
         {name: f"${{user_config.{key}}}" for key, name in USER_CONFIG_ENV.items()}
@@ -238,9 +272,11 @@ file; `SMARTSCHOOL_CREDENTIALS_FILE` points the server at another file.
 
 - **Claude Code:** `claude --plugin-dir ./smartschool`. Claude Code asks for
   the four settings; leave them empty to use the credentials file.
-- **Codex:** add the folder to a local marketplace
-  (`codex plugin marketplace add <folder with .agents/plugins/marketplace.json>`)
-  and enable `smartschool`.
+- **Codex:** build a local marketplace from a checkout
+  (`uv run python scripts/build_plugin.py --marketplace <dir>`), then
+  `codex plugin marketplace add <dir>` and
+  `codex plugin add smartschool@smartschool-local`. See
+  `docs/plugin-local-testing.md` in the repository.
 - **Cursor, GitHub Copilot and other Agent Plugins clients:** install this
   folder as a local plugin; they read `plugin.json` and `mcp.json`.
 - **Only the skill:** copy `skills/smartschool` to the agent's skills folder
@@ -281,6 +317,17 @@ def stage_plugin(
             briefing_reference(name), encoding="utf-8"
         )
 
+    if package == BUNDLED:
+        server = dest / BUNDLED_DIR
+        server.mkdir()
+        for name in BUNDLED_FILES:
+            shutil.copy2(ROOT / name, server / name)
+        shutil.copytree(
+            ROOT / "smartschool_mcp",
+            server / "smartschool_mcp",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+
     (dest / "assets").mkdir()
     shutil.copy2(ROOT / "icon.png", dest / "assets" / "icon.png")
     shutil.copy2(ROOT / "LICENSE", dest / "LICENSE")
@@ -304,6 +351,57 @@ def build(
     return output
 
 
+def marketplace_entries(version: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Codex and Claude Code marketplace files for one local plugin folder."""
+    manifest = _manifest()
+    codex = {
+        "name": MARKETPLACE_NAME,
+        "interface": {"displayName": "Smartschool (local)"},
+        "plugins": [
+            {
+                "name": PLUGIN_NAME,
+                "source": {"source": "local", "path": f"./plugins/{PLUGIN_NAME}"},
+                "policy": {
+                    "installation": "AVAILABLE",
+                    "authentication": "ON_INSTALL",
+                },
+                "category": "Productivity",
+            }
+        ],
+    }
+    claude = {
+        "name": MARKETPLACE_NAME,
+        "owner": {"name": manifest["author"]["name"]},
+        "plugins": [
+            {
+                "name": PLUGIN_NAME,
+                "source": f"./plugins/{PLUGIN_NAME}",
+                "description": manifest["description"],
+                "version": version,
+            }
+        ],
+    }
+    return codex, claude
+
+
+def stage_marketplace(
+    dest: Path, *, version: str | None = None, package: str | None = None
+) -> str:
+    """A local marketplace in *dest* holding the plugin, for Codex and Claude Code.
+
+    ``codex plugin marketplace add <dest>`` reads
+    ``.agents/plugins/marketplace.json``; ``/plugin marketplace add <dest>``
+    in Claude Code reads ``.claude-plugin/marketplace.json``.
+    """
+    version = stage_plugin(
+        dest / "plugins" / PLUGIN_NAME, version=version, package=package
+    )
+    codex, claude = marketplace_entries(version)
+    _dump(dest / ".agents" / "plugins" / "marketplace.json", codex)
+    _dump(dest / ".claude-plugin" / "marketplace.json", claude)
+    return version
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
@@ -318,6 +416,34 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "--local",
+        nargs="?",
+        const=ROOT,
+        type=Path,
+        metavar="CHECKOUT",
+        help=(
+            "Start the server from a source checkout (default: this one) with "
+            "`uv run`, instead of installing it with uvx; for local testing"
+        ),
+    )
+    parser.add_argument(
+        "--bundle-server",
+        action="store_true",
+        help=(
+            "Put the server's source in the plugin and start it with `uv run` "
+            "from there: a self-contained export, nothing published"
+        ),
+    )
+    parser.add_argument(
+        "--marketplace",
+        type=Path,
+        metavar="DIR",
+        help=(
+            "Also write a local marketplace (Codex and Claude Code) holding the "
+            "plugin to DIR, to install it from there"
+        ),
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         help="Where to write the zip (default: dist/smartschool-plugin-<version>.zip)",
@@ -328,6 +454,12 @@ def main() -> None:
         help="Also leave the unzipped plugin folder here (to try it out)",
     )
     args = parser.parse_args()
+    if sum(bool(x) for x in (args.local, args.package, args.bundle_server)) > 1:
+        parser.error("use only one of --local, --package and --bundle-server")
+    if args.local is not None:
+        args.package = local_package(args.local)
+    if args.bundle_server:
+        args.package = BUNDLED
     version = normalize_version(args.version) if args.version else project_version()
     if args.output is None:
         args.output = ROOT / "dist" / f"smartschool-plugin-{version}.zip"
@@ -337,6 +469,11 @@ def main() -> None:
     if args.dir is not None:
         stage_plugin(args.dir.resolve(), version=version, package=args.package)
         print(f"Wrote {args.dir.resolve()}")
+    if args.marketplace is not None:
+        stage_marketplace(
+            args.marketplace.resolve(), version=version, package=args.package
+        )
+        print(f"Wrote {args.marketplace.resolve()}")
 
 
 if __name__ == "__main__":

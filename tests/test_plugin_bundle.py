@@ -166,3 +166,53 @@ def test_zip_holds_one_plugin_folder(tmp_path: Path) -> None:
     assert "smartschool/plugin.json" in names
     assert "smartschool/skills/smartschool/SKILL.md" in names
     assert all(name.startswith("smartschool/") for name in names)
+
+
+def test_local_package_runs_the_checkout_with_uv_run(tmp_path: Path) -> None:
+    package = build_plugin.local_package(ROOT)
+    build_plugin.stage_plugin(tmp_path / "p", package=package)
+    server = _json(tmp_path / "p" / "mcp.json")["mcpServers"]["smartschool"]
+    assert server["command"] == "uv"
+    assert server["args"] == [
+        "run",
+        "--quiet",
+        "--directory",
+        str(ROOT.resolve()),
+        "smartschool-mcp",
+    ]
+    claude = _json(tmp_path / "p" / ".claude-plugin" / "plugin.json")
+    assert claude["mcpServers"]["smartschool"]["args"] == server["args"]
+
+
+def test_marketplace_lists_the_plugin_for_codex_and_claude(tmp_path: Path) -> None:
+    version = build_plugin.stage_marketplace(tmp_path)
+    plugin_dir = tmp_path / "plugins" / "smartschool"
+    assert (plugin_dir / ".codex-plugin" / "plugin.json").is_file()
+
+    codex = _json(tmp_path / ".agents" / "plugins" / "marketplace.json")
+    assert codex["name"] == build_plugin.MARKETPLACE_NAME
+    (entry,) = codex["plugins"]
+    assert entry["name"] == "smartschool"
+    assert entry["source"] == {"source": "local", "path": "./plugins/smartschool"}
+    assert (tmp_path / entry["source"]["path"]).resolve() == plugin_dir.resolve()
+
+    claude = _json(tmp_path / ".claude-plugin" / "marketplace.json")
+    (centry,) = claude["plugins"]
+    assert (tmp_path / centry["source"]).resolve() == plugin_dir.resolve()
+    assert centry["version"] == version
+
+
+def test_bundled_server_travels_inside_the_plugin(tmp_path: Path) -> None:
+    dest = tmp_path / "p"
+    build_plugin.stage_plugin(dest, package=build_plugin.BUNDLED)
+    server = dest / "server"
+    for name in build_plugin.BUNDLED_FILES:
+        assert (server / name).is_file(), name
+    assert (server / "smartschool_mcp" / "server.py").is_file()
+    assert not list(server.rglob("__pycache__"))
+
+    codex = _json(dest / "mcp.json")["mcpServers"]["smartschool"]
+    assert codex["command"] == "uv"
+    assert codex["args"][-3:] == ["--directory", "./server", "smartschool-mcp"]
+    claude = _json(dest / ".claude-plugin" / "plugin.json")["mcpServers"]
+    assert "${CLAUDE_PLUGIN_ROOT}/server" in claude["smartschool"]["args"]
