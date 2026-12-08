@@ -43,6 +43,25 @@ uv run python scripts/build_plugin.py --local --marketplace ~/smartschool-market
   `DIR/.claude-plugin/marketplace.json` (Claude Code). The marketplace is
   called `smartschool-local`.
 
+### Self-contained export
+
+`--bundle-server` puts the server's source (`smartschool_mcp/`, `pyproject.toml`,
+`uv.lock`) inside the plugin, in `server/`, and starts it with
+`uv run --frozen --directory ./server`. The marketplace folder then needs
+nothing else: zip it, copy it to another Mac, unzip and install.
+
+```bash
+uv run python scripts/build_plugin.py --bundle-server --marketplace ~/smartschool-marketplace
+```
+
+The first start installs the dependencies into `server/.venv`, which can
+take longer than Codex waits for an MCP server. Warm it up once after
+installing:
+
+```bash
+uv sync --frozen --directory ~/.codex/plugins/cache/smartschool-local/smartschool/<version>/server
+```
+
 ## 3a. Codex
 
 ```bash

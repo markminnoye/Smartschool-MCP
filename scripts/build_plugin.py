@@ -70,6 +70,11 @@ def _manifest() -> dict[str, Any]:
 
 
 LOCAL_PREFIX = "local:"
+# The server's own source travels inside the plugin, in ``server/``: no PyPI,
+# git remote or checkout needed on the machine that installs it.
+BUNDLED = "bundled"
+BUNDLED_DIR = "server"
+BUNDLED_FILES = ("pyproject.toml", "uv.lock", "README.md", "LICENSE")
 MARKETPLACE_NAME = "smartschool-local"
 
 
@@ -78,13 +83,25 @@ def local_package(checkout: Path) -> str:
     return f"{LOCAL_PREFIX}{checkout.expanduser().resolve()}"
 
 
-def server_command(package: str) -> tuple[str, list[str]]:
+def server_command(package: str, root: str = ".") -> tuple[str, list[str]]:
     """The command that starts the server.
 
     *package* is a uv requirement or git URL for ``uvx``, or ``local:<path>``
     for a source checkout: ``uv run --directory <path>`` then starts the code
     as it is on disk, so a change shows after a restart without a rebuild.
     """
+    if package == BUNDLED:
+        # *root* is the plugin folder: Codex starts the server there, Claude
+        # Code passes ${CLAUDE_PLUGIN_ROOT}.
+        directory = f"{root}/{BUNDLED_DIR}"
+        return "uv", [
+            "run",
+            "--quiet",
+            "--frozen",
+            "--directory",
+            directory,
+            "smartschool-mcp",
+        ]
     if package.startswith(LOCAL_PREFIX):
         checkout = package.removeprefix(LOCAL_PREFIX)
         return "uv", ["run", "--quiet", "--directory", checkout, "smartschool-mcp"]
@@ -142,7 +159,7 @@ def claude_manifest(
             for field in ("type", "title", "description", "sensitive")
             if field in option
         }
-    command, args = server_command(package)
+    command, args = server_command(package, "${CLAUDE_PLUGIN_ROOT}")
     env = {"MCP_TRANSPORT": "stdio"}
     env.update(
         {name: f"${{user_config.{key}}}" for key, name in USER_CONFIG_ENV.items()}
@@ -300,6 +317,17 @@ def stage_plugin(
             briefing_reference(name), encoding="utf-8"
         )
 
+    if package == BUNDLED:
+        server = dest / BUNDLED_DIR
+        server.mkdir()
+        for name in BUNDLED_FILES:
+            shutil.copy2(ROOT / name, server / name)
+        shutil.copytree(
+            ROOT / "smartschool_mcp",
+            server / "smartschool_mcp",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+
     (dest / "assets").mkdir()
     shutil.copy2(ROOT / "icon.png", dest / "assets" / "icon.png")
     shutil.copy2(ROOT / "LICENSE", dest / "LICENSE")
@@ -399,6 +427,14 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "--bundle-server",
+        action="store_true",
+        help=(
+            "Put the server's source in the plugin and start it with `uv run` "
+            "from there: a self-contained export, nothing published"
+        ),
+    )
+    parser.add_argument(
         "--marketplace",
         type=Path,
         metavar="DIR",
@@ -418,10 +454,12 @@ def main() -> None:
         help="Also leave the unzipped plugin folder here (to try it out)",
     )
     args = parser.parse_args()
+    if sum(bool(x) for x in (args.local, args.package, args.bundle_server)) > 1:
+        parser.error("use only one of --local, --package and --bundle-server")
     if args.local is not None:
-        if args.package:
-            parser.error("--local and --package exclude each other")
         args.package = local_package(args.local)
+    if args.bundle_server:
+        args.package = BUNDLED
     version = normalize_version(args.version) if args.version else project_version()
     if args.output is None:
         args.output = ROOT / "dist" / f"smartschool-plugin-{version}.zip"

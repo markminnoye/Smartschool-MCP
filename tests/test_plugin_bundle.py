@@ -200,3 +200,19 @@ def test_marketplace_lists_the_plugin_for_codex_and_claude(tmp_path: Path) -> No
     (centry,) = claude["plugins"]
     assert (tmp_path / centry["source"]).resolve() == plugin_dir.resolve()
     assert centry["version"] == version
+
+
+def test_bundled_server_travels_inside_the_plugin(tmp_path: Path) -> None:
+    dest = tmp_path / "p"
+    build_plugin.stage_plugin(dest, package=build_plugin.BUNDLED)
+    server = dest / "server"
+    for name in build_plugin.BUNDLED_FILES:
+        assert (server / name).is_file(), name
+    assert (server / "smartschool_mcp" / "server.py").is_file()
+    assert not list(server.rglob("__pycache__"))
+
+    codex = _json(dest / "mcp.json")["mcpServers"]["smartschool"]
+    assert codex["command"] == "uv"
+    assert codex["args"][-3:] == ["--directory", "./server", "smartschool-mcp"]
+    claude = _json(dest / ".claude-plugin" / "plugin.json")["mcpServers"]
+    assert "${CLAUDE_PLUGIN_ROOT}/server" in claude["smartschool"]["args"]
