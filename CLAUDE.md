@@ -71,7 +71,7 @@ Tests never hit the network. The `autouse` `mock_session` fixture in `conftest.p
 
 ### Distribution builds
 
-`scripts/build_mcpb.py` builds the Claude Desktop extension from `manifest.json`. `scripts/build_plugin.py` builds the cross-agent plugin zip: Agent Plugins `plugin.json` + `mcp.json`, `.claude-plugin/` and `.codex-plugin/` overlays, and the skill from `plugin/skills/smartschool/SKILL.md`, whose `references/` (tool list, briefings) are generated from `manifest.json`, the server's tool schemas and `prompts.py`. `tests/test_plugin_bundle.py` keeps the skill naming every tool. Credentials never go into either bundle; outside Claude Desktop/Code the server reads `~/.config/smartschool-mcp/credentials.env` (`settings.credentials_file()`).
+`scripts/build_mcpb.py` builds the Claude Desktop extension from `manifest.json`. `scripts/build_plugin.py` builds the cross-agent plugin zip: Agent Plugins `plugin.json` + `mcp.json`, `.claude-plugin/` and `.codex-plugin/` overlays, and the skill from `plugin/skills/smartschool/SKILL.md`, whose `references/` (tool list, briefings) are generated from `manifest.json`, the server's tool schemas and `prompts.py`. `tests/test_plugin_bundle.py` keeps the skill naming every tool. Credentials never go into either bundle; outside Claude Desktop/Code the server reads `~/.config/smartschool-mcp/credentials.env` (`settings.credentials_file()`). For local testing, `--local` runs the server from the checkout with `uv run` and `--marketplace DIR` writes a Codex + Claude Code marketplace around the plugin; see `docs/plugin-local-testing.md`.
 
 ### `main.py`
 
