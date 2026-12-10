@@ -15,8 +15,27 @@ SETUP_APP_HTML = r"""<!doctype html>
     h1 { font-size: 1.35rem; margin: 0 0 6px; }
     p { color: color-mix(in srgb, CanvasText 72%, transparent); }
     label { display: block; margin: 14px 0 5px; font-weight: 600; }
-    input { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius: 8px; background: Canvas; color: CanvasText; font: inherit; }
-    button { margin-top: 18px; padding: 10px 16px; border: 0; border-radius: 8px; background: #1677d2; color: white; font: inherit; font-weight: 650; cursor: pointer; }
+    input {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid color-mix(in srgb, CanvasText 25%, transparent);
+      border-radius: 8px;
+      background: Canvas;
+      color: CanvasText;
+      font: inherit;
+    }
+    button {
+      margin-top: 18px;
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 8px;
+      background: #1677d2;
+      color: white;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
     button:disabled { opacity: .6; cursor: wait; }
     #status { min-height: 1.5em; margin-top: 12px; }
     .privacy { margin-top: 18px; font-size: .9rem; }
@@ -28,17 +47,23 @@ SETUP_APP_HTML = r"""<!doctype html>
   <p>Vul de gegevens in die je normaal gebruikt om bij Smartschool aan te melden.</p>
   <form id="credentials" autocomplete="on">
     <label for="school">Schooladres</label>
-    <input id="school" name="school" type="text" placeholder="mijnschool.smartschool.be" autocomplete="url" required>
+    <input id="school" name="school" type="text"
+      placeholder="mijnschool.smartschool.be" autocomplete="url" required>
     <label for="username">Gebruikersnaam</label>
     <input id="username" name="username" type="text" autocomplete="username" required>
     <label for="password">Wachtwoord</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <input id="password" name="password" type="password"
+      autocomplete="current-password" required>
     <label for="verification">Geboortedatum of 2FA-code</label>
-    <input id="verification" name="verification" type="password" placeholder="dd-mm-jjjj of TOTP-geheim" autocomplete="off" required>
+    <input id="verification" name="verification" type="password"
+      placeholder="dd-mm-jjjj of TOTP-geheim" autocomplete="off" required>
     <button id="save" type="submit">Bewaar veilig op deze computer</button>
   </form>
   <p id="status" role="status" aria-live="polite"></p>
-  <p class="privacy">Gegevens gaan rechtstreeks van dit formulier naar de lokale Smartschool-server en worden in de OS-keychain opgeslagen. Ze verschijnen niet in het chatgesprek.</p>
+  <p class="privacy">
+    Gegevens gaan rechtstreeks van dit formulier naar de lokale Smartschool-server
+    en worden in de OS-keychain opgeslagen. Ze verschijnen niet in het chatgesprek.
+  </p>
 </main>
 <script>
   const form = document.getElementById('credentials');
@@ -52,7 +77,13 @@ SETUP_APP_HTML = r"""<!doctype html>
     if (!message || !pending.has(message.id)) return;
     const callbacks = pending.get(message.id);
     pending.delete(message.id);
-    if (message.error) callbacks.reject(new Error(message.error.message || 'De lokale server heeft de aanvraag geweigerd.'));
+    if (message.error) {
+      callbacks.reject(
+        new Error(
+          message.error.message || 'De lokale server heeft de aanvraag geweigerd.'
+        )
+      );
+    }
     else callbacks.resolve(message.result);
   });
   function request(method, params) {
@@ -87,11 +118,17 @@ SETUP_APP_HTML = r"""<!doctype html>
           verification: values.get('verification')
         }
       });
-      if (result?.isError) throw new Error(result.content?.[0]?.text || 'De lokale server kon de gegevens niet opslaan.');
+      if (result?.isError) {
+        throw new Error(
+          result.content?.[0]?.text || 'De lokale server kon de gegevens niet opslaan.'
+        );
+      }
       form.reset();
       status.textContent = 'Opgeslagen. Je Smartschool-plugin is klaar voor gebruik.';
     } catch (error) {
-      status.textContent = error?.message || 'Opslaan is mislukt. Controleer of een OS-keychain beschikbaar is.';
+      status.textContent =
+        error?.message || 'Opslaan is mislukt. Controleer of een OS-keychain '
+          + 'beschikbaar is.';
     } finally {
       button.disabled = false;
     }

@@ -33,13 +33,14 @@ def load_credentials() -> StoredCredentials | None:
         data = json.loads(raw)
         fields = ("username", "password", "main_url", "mfa")
         if not isinstance(data, dict) or any(
-            not isinstance(data.get(field), str) or not data[field]
-            for field in fields
+            not isinstance(data.get(field), str) or not data[field] for field in fields
         ):
             raise ValueError("Stored credential record is incomplete")
         return {field: data[field] for field in fields}  # type: ignore[return-value]
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
-        raise CredentialStoreError("Stored Smartschool credentials are invalid") from exc
+        raise CredentialStoreError(
+            "Stored Smartschool credentials are invalid"
+        ) from exc
 
 
 def save_credentials(credentials: StoredCredentials) -> None:
@@ -55,4 +56,6 @@ def save_credentials(credentials: StoredCredentials) -> None:
     except CredentialStoreError:
         raise
     except Exception as exc:
-        raise CredentialStoreError("The OS credential store could not save credentials") from exc
+        raise CredentialStoreError(
+            "The OS credential store could not save credentials"
+        ) from exc

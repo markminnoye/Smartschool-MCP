@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable
 from datetime import date
 from urllib.parse import urlsplit
 
@@ -103,9 +104,13 @@ def env_credentials() -> AppCredentials:
     )
 
 
-def configured_credentials() -> AppCredentials:
+def configured_credentials(
+    fallback: Callable[[], AppCredentials] | None = None,
+) -> AppCredentials:
     """Credentials saved locally by the ChatGPT setup form, or legacy env vars."""
     from smartschool_mcp.credential_store import CredentialStoreError, load_credentials
+
+    fallback = fallback or env_credentials
 
     try:
         saved = load_credentials()
@@ -113,9 +118,9 @@ def configured_credentials() -> AppCredentials:
         # Preserve existing CLI and Claude configurations on platforms without
         # an available OS credential store. The ChatGPT setup UI reports its
         # own storage error instead of falling back to an insecure file.
-        return env_credentials()
+        return fallback()
     if saved is None:
-        return env_credentials()
+        return fallback()
     return AppCredentials(
         username=saved["username"],
         password=saved["password"],

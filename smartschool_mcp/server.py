@@ -44,14 +44,18 @@ from smartschool import (
 )
 
 from smartschool_mcp import __version__, children, content, prompts
-from smartschool_mcp.guard import GuardedSession, MemoryGuardedSession
-from smartschool_mcp.result_feedback import relax_feedback_attachments
 from smartschool_mcp.credential_store import (
     CredentialStoreError,
+    StoredCredentials,
+)
+from smartschool_mcp.credential_store import (
     save_credentials as save_to_credential_store,
 )
+from smartschool_mcp.guard import GuardedSession, MemoryGuardedSession
+from smartschool_mcp.result_feedback import relax_feedback_attachments
 from smartschool_mcp.settings import (
     configured_credentials,
+    env_credentials,
     school_host,
     verification_answer,
 )
@@ -104,7 +108,7 @@ def save_smartschool_credentials(
     """Validate settings, save them in the OS keychain and refresh the session."""
     if not password:
         raise ValueError("Vul je Smartschool-wachtwoord in.")
-    values = {
+    values: StoredCredentials = {
         "username": username.strip(),
         "password": password,
         "main_url": school_host(school),
@@ -122,6 +126,7 @@ def save_smartschool_credentials(
     # Replace any cached session so the new credentials are used immediately.
     _env_session.cache_clear()
     return "Smartschool-inloggegevens zijn veilig op deze computer opgeslagen."
+
 
 # Some schools send feedback attachments as objects; see result_feedback.py.
 relax_feedback_attachments()
@@ -171,7 +176,7 @@ def _env_session() -> Smartschool:
     """
     # Settings are validated first (typo must not cost a login attempt),
     # then the guarded session prevents a rejected password from being retried.
-    return GuardedSession(configured_credentials())
+    return GuardedSession(configured_credentials(fallback=env_credentials))
 
 
 # Path segments Smartschool redirects to when a session is not authenticated.
