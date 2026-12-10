@@ -101,3 +101,24 @@ def env_credentials() -> AppCredentials:
         main_url=school_host(values["SMARTSCHOOL_MAIN_URL"]),
         mfa=verification_answer(values["SMARTSCHOOL_MFA"]),
     )
+
+
+def configured_credentials() -> AppCredentials:
+    """Credentials saved locally by the ChatGPT setup form, or legacy env vars."""
+    from smartschool_mcp.credential_store import CredentialStoreError, load_credentials
+
+    try:
+        saved = load_credentials()
+    except CredentialStoreError:
+        # Preserve existing CLI and Claude configurations on platforms without
+        # an available OS credential store. The ChatGPT setup UI reports its
+        # own storage error instead of falling back to an insecure file.
+        return env_credentials()
+    if saved is None:
+        return env_credentials()
+    return AppCredentials(
+        username=saved["username"],
+        password=saved["password"],
+        main_url=school_host(saved["main_url"]),
+        mfa=verification_answer(saved["mfa"]),
+    )

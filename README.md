@@ -22,11 +22,16 @@ De server leest alleen; er wordt niets verstuurd of gewijzigd in Smartschool. Je
 
 **Het eenvoudigst: Claude Desktop, met één klik.** Download `smartschool-mcp-<versie>.mcpb` bij de laatste [release](https://github.com/MauroDruwel/Smartschool-MCP/releases), open het bestand en vul je schooladres (bv. `mijnschool.smartschool.be`), gebruikersnaam, wachtwoord en geboortedatum in (dd-mm-jjjj; bij een ouderaccount die van je kind). Andere manieren staan hieronder.
 
+**ChatGPT Desktop:** voeg de GitHub-repo toe als lokale plugin-marketplace en installeer Smartschool. De eerste keer opent het pluginformulier om je gegevens rechtstreeks in de lokale OS-keychain te bewaren. Zie [ChatGPT Desktop installeren](plugins/smartschool/README.md).
+
+**Cursor en andere MCP-clients:** de MCP-server werkt ook rechtstreeks in clients die lokale stdio-servers ondersteunen. Cursor ondersteunt MCP Apps voor het invullen van je gegevens via het lokale formulier. Zie [Cursor en andere MCP-clients](plugins/smartschool/README.md#cursor-and-other-mcp-clients). De ChatGPT-plugin zelf installeer je niet in Cursor; daar voeg je de server toe aan de MCP-configuratie.
+
 ## Ways to use it
 
 | | For | How |
 |---|---|---|
 | **Claude Desktop extension** (easiest) | Claude Desktop on macOS or Windows | Download `smartschool-mcp-<version>.mcpb` from the latest [release](https://github.com/MauroDruwel/Smartschool-MCP/releases), open it and fill in school, username, password and birth date. No terminal needed. |
+| **ChatGPT Desktop plugin** | ChatGPT Desktop with local plugin support | Install **Smartschool** from the GitHub marketplace, then enter credentials in its local setup form. The MCP server runs on your computer. |
 | **PyPI package** | Any MCP client over stdio: Claude Desktop, Claude Code, Cursor, … | `uvx smartschool-mcp` with the four `SMARTSCHOOL_*` settings, see [Quick start](#quick-start--claude-desktop). |
 | **Remote server** | claude.ai and other clients that connect over HTTP | Host it yourself with `--transport streamable-http`, see [Remote / claude.ai](#remote--claudeai). |
 

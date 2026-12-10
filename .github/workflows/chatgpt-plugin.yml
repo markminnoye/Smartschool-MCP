@@ -1,0 +1,58 @@
+name: ChatGPT Desktop plugin package
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - plugins/smartschool/**
+      - smartschool_mcp/**
+      - pyproject.toml
+      - uv.lock
+      - scripts/build_chatgpt_plugin.py
+      - .github/workflows/chatgpt-plugin.yml
+
+concurrency:
+  group: chatgpt-plugin-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve plugin version
+        id: version
+        run: |
+          VERSION="$(python3 -c 'import json; print(json.load(open("plugins/smartschool/plugin.json"))["version"])')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "release" ]; then
+            echo "tag=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build plugin ZIP
+        run: |
+          python3 scripts/build_chatgpt_plugin.py \
+            --output "dist/smartschool-chatgpt-${{ steps.version.outputs.version }}.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: smartschool-chatgpt-plugin
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Attach ZIP to GitHub Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ steps.version.outputs.tag }}" \
+            "dist/smartschool-chatgpt-${{ steps.version.outputs.version }}.zip" \
+            --clobber

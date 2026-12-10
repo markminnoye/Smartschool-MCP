@@ -16,6 +16,7 @@ from typing import Any, ClassVar, TypedDict
 from urllib.parse import urlparse
 
 from cachetools import TTLCache, cached
+from mcp.server.apps import Apps
 from mcp.server.mcpserver import MCPServer
 from smartschool import (
     AppCredentials,
@@ -45,13 +46,82 @@ from smartschool import (
 from smartschool_mcp import __version__, children, content, prompts
 from smartschool_mcp.guard import GuardedSession, MemoryGuardedSession
 from smartschool_mcp.result_feedback import relax_feedback_attachments
-from smartschool_mcp.settings import env_credentials
+from smartschool_mcp.credential_store import (
+    CredentialStoreError,
+    save_credentials as save_to_credential_store,
+)
+from smartschool_mcp.settings import (
+    configured_credentials,
+    school_host,
+    verification_answer,
+)
+from smartschool_mcp.setup_app import SETUP_APP_HTML, SETUP_APP_URI
 
 FastMCP = MCPServer  # Backward compatibility alias
 
 # MCP server - tools are registered via @mcp.tool() decorators below
 # The version shows up in the client's server info, so users can tell builds apart.
-mcp = MCPServer("Smartschool MCP", version=__version__)
+apps = Apps()
+mcp = MCPServer("Smartschool MCP", version=__version__, extensions=[apps])
+apps.add_html_resource(
+    SETUP_APP_URI,
+    SETUP_APP_HTML,
+    name="Smartschool credential setup",
+    title="Smartschool instellen",
+)
+
+
+@apps.tool(
+    resource_uri=SETUP_APP_URI,
+    title="Smartschool veilig instellen",
+    description=(
+        "Open the private Smartschool setup form. The user enters credentials "
+        "directly in the local app; never ask for credentials in chat."
+    ),
+    meta={"openai/ui": {"entrypoints": [{"type": "global"}]}},
+)
+def setup_smartschool() -> str:
+    """Open the local setup form without placing credentials in chat."""
+    return "Vul je Smartschool-inloggegevens in het formulier in."
+
+
+@apps.tool(
+    resource_uri=SETUP_APP_URI,
+    visibility=["app"],
+    title="Smartschool-gegevens veilig bewaren",
+    description=(
+        "Save Smartschool credentials submitted by the local setup form to the "
+        "operating system credential store. This tool is available only to the "
+        "private app UI and must not be called with model-collected credentials."
+    ),
+)
+def save_smartschool_credentials(
+    school: str,
+    username: str,
+    password: str,
+    verification: str,
+) -> str:
+    """Validate settings, save them in the OS keychain and refresh the session."""
+    if not password:
+        raise ValueError("Vul je Smartschool-wachtwoord in.")
+    values = {
+        "username": username.strip(),
+        "password": password,
+        "main_url": school_host(school),
+        "mfa": verification_answer(verification),
+    }
+    if not values["username"]:
+        raise ValueError("Vul je Smartschool-gebruikersnaam in.")
+    try:
+        save_to_credential_store(values)
+    except CredentialStoreError:
+        raise ValueError(
+            "Opslaan mislukt: er is geen ondersteunde OS-keychain beschikbaar. "
+            "Je gegevens zijn niet opgeslagen."
+        ) from None
+    # Replace any cached session so the new credentials are used immediately.
+    _env_session.cache_clear()
+    return "Smartschool-inloggegevens zijn veilig op deze computer opgeslagen."
 
 # Some schools send feedback attachments as objects; see result_feedback.py.
 relax_feedback_attachments()
@@ -101,7 +171,7 @@ def _env_session() -> Smartschool:
     """
     # Settings are validated first (typo must not cost a login attempt),
     # then the guarded session prevents a rejected password from being retried.
-    return GuardedSession(env_credentials())
+    return GuardedSession(configured_credentials())
 
 
 # Path segments Smartschool redirects to when a session is not authenticated.
