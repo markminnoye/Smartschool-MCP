@@ -31,6 +31,7 @@ import hmac
 import json
 import logging
 import os
+import sys
 from typing import Any
 
 from smartschool_mcp.server import mcp
@@ -40,12 +41,18 @@ _logger = logging.getLogger(__name__)
 
 def main() -> None:
     """Main entry point for the server."""
+    if sys.argv[1:2] == ["setup"]:
+        from smartschool_mcp.setup_cli import run_setup
+
+        raise SystemExit(run_setup())
+
     parser = argparse.ArgumentParser(
         description="Smartschool MCP Server",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
             "  smartschool-mcp                          # stdio (Claude Desktop)\n"
+            "  smartschool-mcp setup                    # save login in keychain\n"
             "  smartschool-mcp --transport streamable-http          # HTTP on :8000\n"
             "  smartschool-mcp --transport streamable-http --port 9000\n"
             "  MCP_TRANSPORT=streamable-http MCP_API_KEY=secret smartschool-mcp\n"
