@@ -104,6 +104,14 @@ def env_credentials() -> AppCredentials:
     )
 
 
+SETUP_HINT = (
+    "Smartschool is not set up yet: call the setup_smartschool tool to open the "
+    "private setup form. If no form can be shown, ask the user to run "
+    "'smartschool-mcp setup' in a terminal (see the plugin README), or set the "
+    "SMARTSCHOOL_* environment variables. Never ask for the password in chat"
+)
+
+
 def configured_credentials(
     fallback: Callable[[], AppCredentials] | None = None,
 ) -> AppCredentials:
@@ -120,7 +128,11 @@ def configured_credentials(
         # own storage error instead of falling back to an insecure file.
         return fallback()
     if saved is None:
-        return fallback()
+        try:
+            return fallback()
+        except SettingsError as exc:
+            # The model only sees this text, so tell it how the user sets up.
+            raise SettingsError(f"{exc}. {SETUP_HINT}") from None
     return AppCredentials(
         username=saved["username"],
         password=saved["password"],

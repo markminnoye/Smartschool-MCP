@@ -8,7 +8,6 @@
   },
   "repository": "https://github.com/markminnoye/Smartschool-MCP",
   "license": "MIT",
-  "skills": "./skills/",
   "extensions": {
     "com.openai": {
       "requires_local_executor": true,
@@ -21,7 +20,11 @@
         "capabilities": ["Read-only", "Interactive"],
         "logo": "./assets/icon.png",
         "composerIcon": "./assets/icon.png",
-        "defaultPrompt": "Help me check my Smartschool planner, assignments, grades or messages."
+        "defaultPrompt": [
+          "What is on my Smartschool planner today?",
+          "Which assignments and tests are due this week?",
+          "Do I have new Smartschool messages?"
+        ]
       }
     }
   }
