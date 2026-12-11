@@ -65,8 +65,10 @@ FastMCP = MCPServer  # Backward compatibility alias
 
 # MCP server - tools are registered via @mcp.tool() decorators below
 # The version shows up in the client's server info, so users can tell builds apart.
+# Register the setup form and its tools on `apps` before `mcp` is built:
+# MCPServer copies an extension's tools and resources at construction, so
+# anything added to `apps` afterwards is silently never served.
 apps = Apps()
-mcp = MCPServer("Smartschool MCP", version=__version__, extensions=[apps])
 apps.add_html_resource(
     SETUP_APP_URI,
     SETUP_APP_HTML,
@@ -127,6 +129,8 @@ def save_smartschool_credentials(
     _env_session.cache_clear()
     return "Smartschool-inloggegevens zijn veilig op deze computer opgeslagen."
 
+
+mcp = MCPServer("Smartschool MCP", version=__version__, extensions=[apps])
 
 # Some schools send feedback attachments as objects; see result_feedback.py.
 relax_feedback_attachments()

@@ -5,9 +5,15 @@ The Smartschool MCP server runs on the user's computer and connects to Smartscho
 ## Install
 
 1. Install [uv](https://docs.astral.sh/uv/) on the computer running ChatGPT Desktop.
-2. Add `markminnoye/Smartschool-MCP` as a GitHub marketplace in ChatGPT Desktop, then install **Smartschool** from the **Smartschool** marketplace.
-3. Open the Smartschool setup form from the plugin and enter your school address, username, password and the verification value Smartschool requests (typically your birth date, or your configured TOTP secret).
-4. Save the settings and start a local chat with the plugin.
+2. Download `smartschool-chatgpt-<version>.zip` from the GitHub release. In ChatGPT Desktop, open **Plugins**, choose **Add** > **Upload plugin archive** and select the ZIP. To update, upload the newer ZIP the same way.
+3. In a chat with `@Smartschool`, ask: *Set up Smartschool*. The plugin opens a private form for your school address, username, password and the verification value Smartschool requests (your birth date, or your TOTP secret).
+4. If no form appears (for example in the Codex view of ChatGPT Desktop), run this in Terminal instead. It asks for the same details, without showing the password, and stores them in the keychain:
+
+   ```bash
+   uvx --from git+https://github.com/markminnoye/Smartschool-MCP.git@chatgpt-plugin smartschool-mcp setup
+   ```
+
+5. Start a new chat with `@Smartschool`.
 
 The form sends values directly to the local MCP process. The server stores them in the operating system credential store (macOS Keychain, Windows Credential Manager or a supported Linux Secret Service backend). The password and verification value are not returned in tool results or written to the chat. If the OS credential store is unavailable, the form reports that it could not save; the plugin does not fall back to a plain-text file.
 
