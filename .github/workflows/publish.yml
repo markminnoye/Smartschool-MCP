@@ -35,6 +35,9 @@ jobs:
   # ── 2. Publish to PyPI ──────────────────────────────────────────────────────
   publish-pypi:
     name: Publish to PyPI
+    # This fork publishes the client bundles on GitHub Releases. Keep PyPI
+    # publishing scoped to the upstream project, which owns the package name.
+    if: github.repository == 'MauroDruwel/Smartschool-MCP'
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -55,6 +58,8 @@ jobs:
   # ── 3. Publish to MCP Registry ──────────────────────────────────────────────
   publish-mcp:
     name: Publish to MCP Registry
+    # The MCP Registry entry is also owned by the upstream project.
+    if: github.repository == 'MauroDruwel/Smartschool-MCP'
     needs: publish-pypi
     runs-on: ubuntu-latest
     permissions:

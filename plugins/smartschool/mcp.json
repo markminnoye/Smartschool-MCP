@@ -4,7 +4,7 @@
     "smartschool": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/MauroDruwel/Smartschool-MCP.git", "smartschool-mcp"]
+      "args": ["--from", "git+https://github.com/markminnoye/Smartschool-MCP.git", "smartschool-mcp"]
     }
   }
 }

@@ -5,7 +5,7 @@ The Smartschool MCP server runs on the user's computer and connects to Smartscho
 ## Install
 
 1. Install [uv](https://docs.astral.sh/uv/) on the computer running ChatGPT Desktop.
-2. Add `MauroDruwel/Smartschool-MCP` as a GitHub marketplace in ChatGPT Desktop, then install **Smartschool** from the **Smartschool** marketplace.
+2. Add `markminnoye/Smartschool-MCP` as a GitHub marketplace in ChatGPT Desktop, then install **Smartschool** from the **Smartschool** marketplace.
 3. Open the Smartschool setup form from the plugin and enter your school address, username, password and the verification value Smartschool requests (typically your birth date, or your configured TOTP secret).
 4. Save the settings and start a local chat with the plugin.
 
@@ -30,7 +30,7 @@ Cursor uses its own MCP configuration rather than installing this ChatGPT plugin
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/MauroDruwel/Smartschool-MCP.git",
+        "git+https://github.com/markminnoye/Smartschool-MCP.git",
         "smartschool-mcp"
       ]
     }
