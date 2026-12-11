@@ -28,7 +28,7 @@ def main() -> None:
     with zipfile.ZipFile(args.output, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(PLUGIN.rglob("*")):
             if path.is_file() and not path.is_symlink():
-                archive.write(path, Path("smartschool") / path.relative_to(PLUGIN))
+                archive.write(path, path.relative_to(PLUGIN))
 
 
 if __name__ == "__main__":
