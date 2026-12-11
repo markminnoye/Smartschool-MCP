@@ -105,3 +105,21 @@ def test_missing_env_settings_are_named(monkeypatch: pytest.MonkeyPatch) -> None
     assert "SMARTSCHOOL_PASSWORD" in message
     assert "SMARTSCHOOL_MFA" in message
     assert "SMARTSCHOOL_USERNAME" not in message
+
+
+def test_missing_credentials_point_to_the_setup_form(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "smartschool_mcp.credential_store.load_credentials", lambda: None
+    )
+    for name in (
+        "SMARTSCHOOL_USERNAME",
+        "SMARTSCHOOL_PASSWORD",
+        "SMARTSCHOOL_MAIN_URL",
+        "SMARTSCHOOL_MFA",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    with pytest.raises(SettingsError, match="setup_smartschool"):
+        settings.configured_credentials()

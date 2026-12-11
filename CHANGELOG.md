@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- ChatGPT Desktop plugin: the archive is accepted by Plugins > Add > Upload plugin archive (the manifest follows the Agent Plugins schema, `defaultPrompt` is a list), and the server starts from a pinned commit so `uvx` uses its cache instead of checking GitHub on every start
+- The in-chat setup form (`setup_smartschool`) and `save_smartschool_credentials` are actually served: they were registered after the server was built, so no client ever saw them. Without saved settings, tools now point to the form; `smartschool-mcp setup` remains as a terminal fallback
 - `get_messages` reports `unread` correctly: it is now true for a message Smartschool shows as new. It used to pass on the library's `unread` attribute, which carries Smartschool's `<unread>` field; that field holds the same value as `<status>` (0 = new, 1 = read), so read messages came back as unread and new ones as read
 - `get_messages` reads the whole mailbox instead of the first 50 messages: Smartschool's message list stops at 50 and hands out the rest with `continue_messages`, 50 at a time, as the web UI does while the list is scrolled. `total`, `has_more`, `offset`, `sender_filter` and `search_query` now cover every message
 - `get_results` no longer fails when a feedback's attachments arrive as objects (`{"id": ..., "wopiUrl": null}`) instead of id strings, as some schools send them: one such feedback failed validation of the whole results page. Each row now has `feedback_attachment_ids`

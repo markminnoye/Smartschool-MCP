@@ -4,7 +4,11 @@
     "smartschool": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/markminnoye/Smartschool-MCP.git", "smartschool-mcp"]
+      "args": [
+        "--from",
+        "git+https://github.com/markminnoye/Smartschool-MCP.git@ece2b012bad62bb529ed2c2bc514a244edd9d209",
+        "smartschool-mcp"
+      ]
     }
   }
 }
