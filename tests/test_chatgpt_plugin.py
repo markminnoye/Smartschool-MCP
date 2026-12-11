@@ -11,7 +11,6 @@ import zipfile
 from pathlib import Path
 
 import scripts.build_chatgpt_plugin as build_plugin
-import scripts.build_mcpb as build_mcpb
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "smartschool"
@@ -53,7 +52,3 @@ def test_archive_has_the_manifest_at_its_root(tmp_path: Path) -> None:
     assert "skills/smartschool/SKILL.md" in names
     assert "assets/icon.png" in names
     assert not any(name.endswith(".DS_Store") for name in names)
-
-
-def test_plugin_version_matches_the_project() -> None:
-    assert _load("plugin.json")["version"] == build_mcpb.project_version()

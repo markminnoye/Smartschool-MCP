@@ -76,6 +76,9 @@ def manifest_problems(manifest: dict[str, Any], mcp: dict[str, Any]) -> list[str
     server = mcp.get("mcpServers", {}).get("smartschool", {})
     if server.get("type") != "stdio":
         problems.append("mcp.json: smartschool must remain a local stdio server")
+    args = server.get("args", [])
+    if not any("@" in arg and arg.startswith("git+") for arg in args):
+        problems.append("mcp.json: pin the server to a commit (git+...@<sha>)")
     extra = sorted(set(server) - STDIO_KEYS)
     if extra:
         problems.append(f"mcp.json: keys not allowed on a stdio server: {extra}")

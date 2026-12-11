@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "smartschool",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Read your Smartschool planner, assignments, grades, messages and school documents from ChatGPT Desktop.",
   "author": {
     "name": "Smartschool MCP contributors"
